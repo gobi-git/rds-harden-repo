@@ -1,0 +1,291 @@
+import groovy.util.Node
+import groovy.json.JsonSlurper
+pipeline {
+    agent any
+    environment {
+    PATH = "/usr/bin/python3.11:/opt/mssql-tools/bin:${env.PATH}"
+    }
+    
+    stages {
+        stage('Setup Parameters') {
+            steps { 
+                script {
+                    properties([
+                        parameters([
+                        	string(
+                            	name:'User Message:',
+                                description:'''<b>Databases covered:</b> Postgres, MariaDB, AuroraPostgres, AuroraMySQL, OracleDB, MySQL, MSSQL<br>
+								<b>Databases not covered:</b> DocumentDB, NeptuneDB, RedShift, Elasticache, RDS Oracle CDB engines types<br>
+								<b>Note:</b> An Existing Database whose secrets are managed by a Secret-manager can only run PostdbScripts'''
+                            ),
+                            choice(
+                                choices: ['RSA','RSB','RCC','RSI','RSID','RSE','RBCK'],
+                                name: 'AccountType',
+                                description: "This is a mandatory field"
+                            ),
+                            choice(
+                                choices: ['us-east-1', 'eu-west-1'],
+                                name: 'RegionName',
+                                description: "This is a mandatory field"
+                            ),
+                            choice(
+                                choices: ['Postgresql', 'Mariadb', 'Oracle', 'Auroramysql', 'Aurorapostgresql', 'MSSQL', 'MySQL'],
+                                name: 'DBEnginetype',
+                                description: "Select the engine type of the database engine"
+                            ),
+                            string(
+                                description: "Provide the DB Identifier Name. i.e. DB Name",
+                                name: 'DBIdentifier'
+                            ),
+                            string(
+                                description: "Provide the DB Parameter Group Name which is associated with this database",
+                                name: 'DBParameterGroupName'
+                            ),
+                            string(
+                                description: "Provide the DB Option Group Name which is associated with this database",
+                                name: 'DBOptionGroupName'
+                            ),
+							[$class: 'CascadeChoiceParameter', 
+                                choiceType: 'PT_SINGLE_SELECT', 
+                                description: 'Account No', 
+                                filterLength: 1, 
+                                filterable: false, 
+                                name: 'AccountNo', 
+                                randomName: 'choice-parameter-5271314456178613', 
+                                referencedParameters: 'AccountType', 
+                                script: [
+                                $class: 'GroovyScript', 
+                                fallbackScript: [
+                                    classpath: [], 
+                                    sandbox: true, 
+                                    script: 
+                                        'return["error"]'
+                                ], 
+                                script: [
+                                    classpath: [], 
+                                    sandbox: true, 
+                                    script: 
+                                        ''' if (AccountType.equals("RSA") ) {
+                                                return["128010802554"]
+                                            } else if(AccountType.equals("RSB")) {
+                                                return["866919043554"]
+                                            } else if(AccountType.equals("RCC")) {
+                                                return["304512965277"]
+                                            } else if(AccountType.equals("RSID")) {
+                                                return["720243969453"]
+                                            } else if(AccountType.equals("RSI")) {
+                                                return["782671389447"]
+                                            } else if(AccountType.equals("RSE")) {
+                                                return["714287346229"]
+											} else if(AccountType.equals("RBCK")) {
+                                                return["675512936957"]
+											} 
+											
+                                        '''
+                                ]
+                                ]
+                            ],
+							separator(name: "CREDENTIALS", sectionHeader: "OPS L2 Credentials",
+                                separatorStyle: "border-width: 0",
+                                sectionHeaderStyle: """
+                                    background-color: #7ea6d3;
+                                    text-align: center;
+                                    padding: 4px;
+                                    color: #343434;
+                                    font-size: 12px;
+                                    font-weight: normal;
+                                    text-transform: uppercase;
+                                    font-family: 'Orienta', sans-serif;
+                                    letter-spacing: 1px;
+                                    font-style: italic;
+                                """
+                            ),
+                            password(
+                                description: 'Provide Account Access key',
+                                name: 'AWS_ACCESS_KEY'
+                            ),
+                            password(
+                                description: 'Provide AWS Account Secret key',
+                                name: 'AWS_SECRET_KEY'
+                            ),
+                            password(
+                                description: 'Provide AWS session Token',
+                                name: 'AWS_SESSION_TOKEN'
+                            )
+                        ])
+                    ])
+                }
+            }
+        }
+        stage('Set Env Variables') {
+            steps {
+                script {
+
+                        if (AccountType.equals("RSA") ) {env.AccountNo='128010802554'}
+                        if (AccountType.equals("RSB") ) {env.AccountNo='866919043554'}
+                        if (AccountType.equals("RCC") ) {env.AccountNo='304512965277'}
+                        if (AccountType.equals("RSID") ) {env.AccountNo='720243969453'}
+                        if (AccountType.equals("RSI") ) {env.AccountNo='782671389447'}
+						if (AccountType.equals("RSE") ) {env.AccountNo='714287346229'}
+						if (AccountType.equals("RBCK") ) {env.AccountNo='675512936957'}
+						                    						
+						def jenkinsAccount = execSH("aws sts get-caller-identity")
+                        print(jenkinsAccount)
+                        jenkinsRoleName=jenkinsAccount.Arn.split("/")[1]
+                        if (jenkinsRoleName.equals("RRCC_AWS_EC2INFRAJPRD"))
+                            {env.hostedZoneID="Z6GZP4LDMEDX"} 
+                        else
+                            {env.hostedZoneID="Z25IYZYPT6NMXH"}
+
+                }
+            }
+        }
+        stage('Checkout code') {
+            steps {
+                    cleanWs()
+                    checkout scm
+            }
+        }
+        stage('Set AWS credentials') {
+            steps {
+                script {
+ 
+                    env.AWS_ACCESS_KEY_ID = params.AWS_ACCESS_KEY
+                    env.AWS_SECRET_ACCESS_KEY = params.AWS_SECRET_KEY
+                    env.AWS_SECRET_ACCESS_KEY = params.AWS_SECRET_KEY
+                    env.AWS_SESSION_TOKEN = params.AWS_SESSION_TOKEN  
+                    				
+												
+			    if(AccountType.equals("RSA")) {
+					TargetAccountAssumeRole("128010802554", "RIDY_AWS_AWSDBSADMIN") 
+				} else if(AccountType.equals("RSB")) {
+					TargetAccountAssumeRole("866919043554", "RIDY_AWS_AWSDBSADMIN")
+				} else if(AccountType.equals("RCC")) {
+					TargetAccountAssumeRole("304512965277", "RIDY_AWS_AWSDBSADMIN")
+				} else if(AccountType.equals("RSID")) {
+					TargetAccountAssumeRole("720243969453", "RIDY_AWS_AWSDBSADMIN")
+				} else if(AccountType.equals("RSI")) {
+					TargetAccountAssumeRole("782671389447", "RIDY_AWS_AWSDBSADMIN")
+				} else if(AccountType.equals("RSE")) {
+					TargetAccountAssumeRole("714287346229", "RIDY_AWS_AWSDBSADMIN")
+				} else if(AccountType.equals("RBCK")) {
+					TargetAccountAssumeRole("675512936957", "RIDY_AWS_AWSDBSADMIN")
+				} else{
+				    echo "Unsupported account type"
+				}
+				               				
+				}  
+            }
+        }
+        stage('Install required Libraries') {
+    		steps {
+        		script {
+                    sh '''
+                    #!/bin/bash
+                    set -e  # Exit immediately if a command exits with a non-zero status
+
+                    # Python packages - install only if not already installed
+                    install_if_missing() {
+                        PACKAGE=$1
+                        PIP_CMD=${2:-pip3}
+                        if ! ${PIP_CMD} show ${PACKAGE} > /dev/null 2>&1; then
+                            echo "Installing ${PACKAGE}..."
+                            ${PIP_CMD} install ${PACKAGE}
+                        else
+                            echo "${PACKAGE} is already installed."
+                        fi
+                    }
+                    install_if_missing oracledb
+                    install_if_missing psycopg2-binary
+                    install_if_missing psycopg2
+                    install_if_missing pymysql
+                    install_if_missing pyodbc
+                    install_if_missing pymssql
+                    install_if_missing mysql-connector-python
+                    install_if_missing sqlparse
+                    install_if_missing apscheduler
+                    install_if_missing schedule
+                    '''
+                }
+            }
+        }
+        stage('Install Oracle Instant Client and mssql-tools') {
+            steps {
+                script {
+                    sh'''
+					#!/bin/bash
+                    cd aws-rds/PostDBScripts
+					bash Install-Oracle-Instantclient-and-mssql-tools.sh
+					export PATH=$PATH:/opt/mssql-tools/bin
+                    '''
+				}
+			}
+		}
+        stage('Execute PostDB script') {
+            steps {
+               script{
+					sh '''
+                    #!/bin/bash
+                    cd aws-rds/PostDBScripts
+                    python3.11 DBconnect.py
+					'''					
+                }
+            }
+        }
+		
+	}
+}
+def execSH(String command) {
+    def getAccount = sh (
+        script: command,
+        returnStdout: true
+    )
+    return readJSON(text: getAccount)
+}
+
+def empty_creds(){
+    node{
+        env.AWS_SECRET_ACCESS_KEY = ""
+        env.AWS_ACCESS_KEY_ID = ""
+        env.AWS_SESSION_TOKEN = ""
+    }
+}
+
+def TargetAccountAssumeRole(account_number, role_name) {
+    node {
+        def jenkinsAccount = execSH("aws sts get-caller-identity")
+        println "Starting with Jenkins EC2 assumed role ${jenkinsAccount}"
+		def MODIFIED_JOB_NAME = JOB_NAME.replace('/', '-')
+        def roleSessionName = "${MODIFIED_JOB_NAME}_BUILD_${BUILD_NUMBER}"
+        def TRole = execSH("aws sts assume-role --role-arn arn:aws:iam::$account_number:role/$role_name --role-session-name ${roleSessionName} --duration-second=3600")        
+        env.AWS_SECRET_ACCESS_KEY = TRole.Credentials.SecretAccessKey
+        env.AWS_ACCESS_KEY_ID = TRole.Credentials.AccessKeyId
+        env.AWS_SESSION_TOKEN = TRole.Credentials.SessionToken
+    }
+}
+
+def AssumeRCCADMRole(){
+            try{
+                    def jenkinsAccount = execSH("aws sts get-caller-identity")
+                    print(jenkinsAccount)
+                    jenkinsAccountNo=jenkinsAccount.Account
+                    jenkinsRoleName=jenkinsAccount.Arn.split("/")[1]
+                    if (jenkinsRoleName.equals("RRCC_AWS_EC2INFRAJPRD")){
+                            TargetAccountAssumeRole("${jenkinsAccountNo}", "RCC_AWS_AUTODEVGB_ADM")
+                            TargetAccountAssumeRole("304512965277", "RRCC_AWS_RCCAUTOADM")
+                        }
+                    else if(jenkinsRoleName.equals("RRCC_AWS_EC2INFRAJTST")){
+                        TargetAccountAssumeRole("900804374729", "RRCC_AWS_EC2INFRAJTST")
+                        TargetAccountAssumeRole("900804374729", "RRCCTST_AWS_AUTOTST_ADM")
+                    }
+                    else {
+                        TargetAccountAssumeRole("${jenkinsAccountNo}", "RCC_AWS_AUTODEVGB_ADM")
+                        TargetAccountAssumeRole("900804374729", "RRCCTST_AWS_AUTOTST_ADM")
+                        }
+            }             
+            catch (Exception e) {
+                    echo 'Exception occurred: ' + e.toString()
+                    sh "exit 1"
+            }
+
+}
